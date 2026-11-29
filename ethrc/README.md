@@ -15,9 +15,13 @@ The G1 manifests are generated from `policy_parameters.hpp`, which holds the joi
 order, default pose, action scales and gains the release does not carry:
 
 ```sh
-python ethrc/g1_sonic_bundle.py --urdf-sha256 <G1 model identity>
-python ethrc/g1_sonic_bundle.py --urdf-sha256 <G1 model identity> --check
+python ethrc/g1_sonic_bundle.py
+python ethrc/g1_sonic_bundle.py --check
 ```
 
-The model identity comes from the controls repo's G1 description; regenerate
-when it changes.
+Each manifest lists the robots it runs on under `robot_identity.embodiments`, as
+the controls stack's embodiment selectors. The G1 bundles declare `cn.unitree.g1`,
+which covers every G1 embodiment (rubber hands or Dex3): the networks read the 29
+body joints they share. A change to a G1 description therefore needs no new
+manifest. To bind a bundle to one model revision, give the selector that model's
+URDF SHA-256 prefix (`cn.unitree.g1@<hex>`) in the generator's `EMBODIMENTS`.

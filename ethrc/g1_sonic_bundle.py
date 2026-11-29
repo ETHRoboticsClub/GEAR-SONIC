@@ -7,11 +7,8 @@ policy_parameters.hpp; the planner settings are cited from the deploy sources. T
 manifest names NVIDIA's files by their paths in the release and binds them by SHA-256,
 so the robot installs the release as published and places this file beside it.
 
-    python ethrc/g1_sonic_bundle.py --urdf-sha256 <hex>     # regenerate
-    python ethrc/g1_sonic_bundle.py --urdf-sha256 <hex> --check
-
---urdf-sha256 is the controls repo's model identity for its G1 description
-(export_unitree_rl_gym.model_urdf_sha256 there).
+    python ethrc/g1_sonic_bundle.py             # regenerate
+    python ethrc/g1_sonic_bundle.py --check
 """
 
 from __future__ import annotations
@@ -32,6 +29,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/policy_parameters.hpp"
 OUTPUT_DIR = ROOT / "ethrc/g1"
+
+# The robots these bundles run on, as controls embodiment selectors (ethrc_ssot
+# embodiment_id there): "<id>[@<URDF SHA-256 prefix>]", an id covering every
+# embodiment below it. The networks read the 29 body joints, which every G1
+# embodiment shares whatever its hands.
+EMBODIMENTS = ["cn.unitree.g1"]
 
 HF_REPOSITORY = "nvidia/GEAR-SONIC"
 HF_REVISION = "6733128a3d8a523b1418b06bca3cdf61c8b0987f"
@@ -174,12 +177,12 @@ def release_digests() -> dict[str, str]:
     return digests
 
 
-def manifest(variant: str, urdf_sha256: str, digests: dict[str, str]) -> dict:
+def manifest(variant: str, digests: dict[str, str]) -> dict:
     encoder, decoder, observation = files(variant)
     entries, planner_order, subsets = joints(parse_header(HEADER.read_text()))
     return {
         "schema": "sonic/v1",
-        "robot_identity": {"urdf_sha256": urdf_sha256},
+        "robot_identity": {"embodiments": list(EMBODIMENTS)},
         "source": {"repository": f"hf:{HF_REPOSITORY}", "revision": HF_REVISION},
         "command_frame_id": "pelvis",
         "control_period_s": CONTROL_PERIOD_S,
@@ -215,18 +218,14 @@ def render(document: dict) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--urdf-sha256", required=True,
-                        help="the controls repo's model identity for its G1 description")
     parser.add_argument("--check", action="store_true",
                         help="fail if a committed manifest differs from a fresh one")
     args = parser.parse_args(argv)
-    if not re.fullmatch(r"[0-9a-f]{64}", args.urdf_sha256):
-        parser.error("--urdf-sha256 must be 64 lowercase hex digits")
     digests = release_digests()
     stale = 0
     for variant in VARIANTS:
         output = OUTPUT_DIR / variant / "sonic.yaml"
-        text = render(manifest(variant, args.urdf_sha256, digests))
+        text = render(manifest(variant, digests))
         if args.check:
             if not output.is_file() or output.read_text() != text:
                 print(f"{output.relative_to(ROOT)} is stale; regenerate it", file=sys.stderr)
