@@ -42,25 +42,26 @@ VARIANTS = ("sonic_v1_1", "low_latency")
 PLANNER = "planner_sonic.onnx"
 PLANNER_VERSION = 2
 
-# g1_deploy_onnx_ref.cpp: policy 50 Hz, planner_dt_ 0.1 s, replan_interval_ 1.0 s and
-# replan_interval_running_ 0.1 s.
+# g1_deploy_onnx_ref.cpp: policy 50 Hz, planner_dt_ 0.1 s, replan_interval_ 1.0 s.
 CONTROL_PERIOD_S = 0.02
 PLANNER_PERIOD_S = 0.1
 REPLAN_PERIOD_S = 1.0
-RUN_REPLAN_PERIOD_S = 0.1
 # localmotion_kplanner.hpp, PlannerConfig::default_height.
 DEFAULT_ROOT_HEIGHT_M = 0.78874
 # LocomotionMode codes (localmotion_kplanner.hpp) with the operator speed bounds
 # the gamepad input clamps them to (input_interface/gamepad.hpp:354-363; slow walk
 # and run match keyboard_handler.hpp:271-276). The planner's nominal walk band is
-# 0.8-2.5 m/s (localmotion_kplanner.hpp:81); the operator bound stops at 1.5.
+# 0.8-2.5 m/s (localmotion_kplanner.hpp:81); the operator bound stops at 1.5. The G1
+# is not offered run (code 3); the other modes keep their codes.
 PLANNER_MODES = {
     "idle": {"code": 0},
     "slow_walk": {"code": 1, "speed_m_s": [0.2, 0.8]},
     "walk": {"code": 2, "speed_m_s": [0.8, 1.5]},
-    "run": {"code": 3, "speed_m_s": [1.5, 3.0], "replan_period_s": RUN_REPLAN_PERIOD_S},
     "squat": {"code": 4, "height_m": [0.2, 0.8]},
 }
+# docs/source/tutorials/gamepad.md and keyboard.md: keep side-stepping at about 0.4 m/s;
+# faster strafing can make the feet collide in the cross-legged lateral step.
+MAX_LATERAL_SPEED_M_S = 0.4
 # observation_config.yaml's encoder mode names.
 ENCODER_MODES = {"robot_joints": "g1", "vr_three_point": "teleop", "smpl": "smpl"}
 
@@ -195,6 +196,7 @@ def manifest(variant: str, urdf_sha256: str, digests: dict[str, str]) -> dict:
                 "default_root_height_m": DEFAULT_ROOT_HEIGHT_M,
                 "joint_order": planner_order,
                 "modes": PLANNER_MODES,
+                "max_lateral_speed_m_s": MAX_LATERAL_SPEED_M_S,
             },
         },
         "observation": {"file": observation, "sha256": digests[observation]},

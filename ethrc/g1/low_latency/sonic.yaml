@@ -215,6 +215,7 @@ networks:
         height_m:
         - 0.2
         - 0.8
+    max_lateral_speed_m_s: 0.4
 observation:
   file: low_latency/observation_config.yaml
   sha256: 582b9a273a3d69fbf49ae59b39295a3be2b4a295e195ef4cf674b5e2571c90ab

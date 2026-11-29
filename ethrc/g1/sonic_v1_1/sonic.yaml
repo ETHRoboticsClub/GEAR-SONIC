@@ -215,6 +215,7 @@ networks:
         height_m:
         - 0.2
         - 0.8
+    max_lateral_speed_m_s: 0.4
 observation:
   file: sonic_v1_1/observation_config.yaml
   sha256: 4a67713b310932e50aca81f19188c8d76013148e98b15c8b5bbea995f12e59f0
