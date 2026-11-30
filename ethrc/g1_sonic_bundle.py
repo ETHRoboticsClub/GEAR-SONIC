@@ -67,6 +67,13 @@ PLANNER_MODES = {
 MAX_LATERAL_SPEED_M_S = 0.4
 # observation_config.yaml's encoder mode names.
 ENCODER_MODES = {"robot_joints": "g1", "vr_three_point": "teleop", "smpl": "smpl"}
+# The latent space each variant's decoder takes tokens of in place of its encoder's
+# (controls ethrc_control_contract.latent_spaces, which defines their width and bound).
+# Every checkpoint is its own space: a token means another motion to another decoder.
+LATENT_SPACES = {
+    "sonic_v1_1": "com.nvidia.sonic/v1.1",
+    "low_latency": "com.nvidia.sonic.low_latency/v1",
+}
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
         ast.Div: operator.truediv, ast.Pow: operator.pow}
@@ -207,6 +214,7 @@ def manifest(variant: str, digests: dict[str, str]) -> dict:
         "joint_subsets": subsets,
         # The PICO teleop server streams planner commands and SMPL poses.
         "teleop": True,
+        "latent_reference": LATENT_SPACES[variant],
     }
 
 

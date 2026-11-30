@@ -246,3 +246,4 @@ joint_subsets:
   - left_wrist_yaw_joint
   - right_wrist_yaw_joint
 teleop: true
+latent_reference: com.nvidia.sonic.low_latency/v1
