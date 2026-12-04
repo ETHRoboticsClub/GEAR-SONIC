@@ -32,11 +32,3 @@ tokens into it. Every checkpoint is its own space: `sonic_v1_1` is
 `com.nvidia.sonic/v1.1`, `low_latency` is `com.nvidia.sonic.low_latency/v1`. The
 controls stack defines each space's token width and bound
 (`ethrc_control_contract.latent_spaces`) and refuses a name it does not know.
-
-`smpl_fk_origin_m` is generated from the rest pelvis `J[0]` in the versioned
-`human_joints_info.pkl` asset; the generated header records its SHA-256. It is
-the training FK origin in metres, before inverse root rotation. Controls API
-poses are pelvis-relative, so its observation adapter restores this origin for
-each frame. Both release variants require the field. Update Controls' manifest
-revision and digest locks together with the consumer and reinstall the bundles;
-older installed manifests are rejected with a reinstall diagnostic.

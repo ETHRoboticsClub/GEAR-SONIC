@@ -3,8 +3,8 @@
 Low-latency teleoperation follows the operator quickly but not always faithfully.
 This page covers three causes fixed in the reference path and a capture report that
 separates the remaining ones: PICO tracking and calibration, SMPL mapping, timing.
-It applies to the standalone setups in [pico_real_g1.md](pico_real_g1.md) and
-[pico_sim_this_pc.md](pico_sim_this_pc.md).
+It applies to the standalone setups: [pico_real_g1.md](pico_real_g1.md) on the
+robot and `install_scripts/run_pico_sim.sh` in simulation.
 
 ## Fixed in the reference path
 
@@ -20,9 +20,9 @@ The pretrained encoder has a different origin convention: its training
 observations rotate the FK joints without subtracting the rest pelvis. The v3
 publisher therefore adds `inverse(root_orientation) * J[0]` at the model boundary,
 after geometric resampling. The standalone C++ consumer receives its trained
-coordinates. Controls normalizes the wire joints to the pelvis at API entry and
-restores the model origin at observation assembly, using `smpl_fk_origin_m` from
-the locked bundle. Do not feed centered joints directly to an unchanged encoder.
+coordinates, and so does a consumer that passes the wire joints through
+unchanged, as Controls does. Do not feed centered joints directly to an
+unchanged encoder.
 The origin comes from `gear_sonic/data/human/human_joints_info.pkl`, not a fitted
 calibration offset. The released NVIDIA motion sample at the pinned model
 revision independently confirms this convention. Processed recordings retain
@@ -66,7 +66,6 @@ python gear_sonic/scripts/analyze_pico_fidelity.py record .local/fidelity/run1.m
 python gear_sonic/scripts/analyze_pico_fidelity.py report .local/fidelity/run1.msgpack
 ```
 
-Captures from `measure_pico_sim_latency.py` can be reported as well.
 Controls observer captures are also accepted:
 
 ```bash
@@ -99,19 +98,16 @@ unrepresented hand rotations; they do not alone prove an incorrect joint map.
 
 ## Controls and Isaac Lab
 
-The branch also retains Isaac Lab's batched CPU SMPL/three-point conversion and
-optional `--three_point_lead_ms` prediction. Prediction defaults to zero in the
-server. Set `SONIC_THREE_POINT_LEAD_MS=0` in Controls for a spatial-fidelity
-comparison; preserve the configured deployment value in a separate latency run.
-Prediction changes the reference, so improved apparent following is not evidence
-that tracking or transport improved.
+The server also has batched CPU SMPL/three-point conversion and an optional
+`--three_point_lead_ms` prediction, zero by default. Keep it at zero for a
+spatial-fidelity comparison. Prediction changes the reference, so improved
+apparent following is not evidence that tracking or transport improved.
 
-Controls forwards `body_update_sequence` and an already mapped
-`body_sample_time_ns` on its tracking socket. The reader consumes the latter on
-the provider's clock, without estimating another offset on the remote host.
-Older recordings without that metadata retain their poll timestamps and cannot
-establish headset capture latency. Rebuild Controls and the WebUI together when
-updating the tracking protobuf contract.
+The reader accepts `body_update_sequence` and an already mapped
+`body_sample_time_ns` on the tracking socket, and consumes the latter on the
+provider's clock without estimating another offset on the remote host. Controls
+`master` does not send either yet, so its bodies keep their poll timestamps and
+cannot establish headset capture latency.
 
 A replay of 300 distinct bodies from the saved November 9 Controls simulation
 session showed median PICO/SMPL forearm-direction differences of 11.6 degrees
