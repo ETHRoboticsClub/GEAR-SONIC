@@ -4,7 +4,6 @@
     python gear_sonic/scripts/analyze_pico_fidelity.py record capture.msgpack --seconds 30
     python gear_sonic/scripts/analyze_pico_fidelity.py report capture.msgpack
 
-Captures from measure_pico_sim_latency.py have the same format and can be reported too.
 Controls' tracking.jsonl observer files can also be reported. Those files do not
 contain standalone robot feedback or the original device-clock fields.
 
