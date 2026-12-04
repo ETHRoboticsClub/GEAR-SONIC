@@ -7,11 +7,8 @@ policy_parameters.hpp; the planner settings are cited from the deploy sources. T
 manifest names NVIDIA's files by their paths in the release and binds them by SHA-256,
 so the robot installs the release as published and places this file beside it.
 
-    python ethrc/g1_sonic_bundle.py --urdf-sha256 <hex>     # regenerate
-    python ethrc/g1_sonic_bundle.py --urdf-sha256 <hex> --check
-
---urdf-sha256 is the controls repo's model identity for its G1 description
-(export_unitree_rl_gym.model_urdf_sha256 there).
+    python ethrc/g1_sonic_bundle.py             # regenerate
+    python ethrc/g1_sonic_bundle.py --check
 """
 
 from __future__ import annotations
@@ -34,6 +31,12 @@ HEADER = ROOT / "gear_sonic_deploy/src/g1/g1_deploy_onnx_ref/include/policy_para
 OUTPUT_DIR = ROOT / "ethrc/g1"
 HUMAN_JOINTS = ROOT / "gear_sonic/data/human/human_joints_info.pkl"
 
+# The robots these bundles run on, as controls embodiment selectors (ethrc_ssot
+# embodiment_id there): "<id>[@<URDF SHA-256 prefix>]", an id covering every
+# embodiment below it. The networks read the 29 body joints, which every G1
+# embodiment shares whatever its hands.
+EMBODIMENTS = ["cn.unitree.g1"]
+
 HF_REPOSITORY = "nvidia/GEAR-SONIC"
 HF_REVISION = "6733128a3d8a523b1418b06bca3cdf61c8b0987f"
 # The release's encoder/decoder variants, by their directory on the Hub (README
@@ -43,27 +46,35 @@ VARIANTS = ("sonic_v1_1", "low_latency")
 PLANNER = "planner_sonic.onnx"
 PLANNER_VERSION = 2
 
-# g1_deploy_onnx_ref.cpp: policy 50 Hz, planner_dt_ 0.1 s, replan_interval_ 1.0 s and
-# replan_interval_running_ 0.1 s.
+# g1_deploy_onnx_ref.cpp: policy 50 Hz, planner_dt_ 0.1 s, replan_interval_ 1.0 s.
 CONTROL_PERIOD_S = 0.02
 PLANNER_PERIOD_S = 0.1
 REPLAN_PERIOD_S = 1.0
-RUN_REPLAN_PERIOD_S = 0.1
 # localmotion_kplanner.hpp, PlannerConfig::default_height.
 DEFAULT_ROOT_HEIGHT_M = 0.78874
 # LocomotionMode codes (localmotion_kplanner.hpp) with the operator speed bounds
 # the gamepad input clamps them to (input_interface/gamepad.hpp:354-363; slow walk
 # and run match keyboard_handler.hpp:271-276). The planner's nominal walk band is
-# 0.8-2.5 m/s (localmotion_kplanner.hpp:81); the operator bound stops at 1.5.
+# 0.8-2.5 m/s (localmotion_kplanner.hpp:81); the operator bound stops at 1.5. The G1
+# is not offered run (code 3); the other modes keep their codes.
 PLANNER_MODES = {
     "idle": {"code": 0},
     "slow_walk": {"code": 1, "speed_m_s": [0.2, 0.8]},
     "walk": {"code": 2, "speed_m_s": [0.8, 1.5]},
-    "run": {"code": 3, "speed_m_s": [1.5, 3.0], "replan_period_s": RUN_REPLAN_PERIOD_S},
     "squat": {"code": 4, "height_m": [0.2, 0.8]},
 }
+# docs/source/tutorials/gamepad.md and keyboard.md: keep side-stepping at about 0.4 m/s;
+# faster strafing can make the feet collide in the cross-legged lateral step.
+MAX_LATERAL_SPEED_M_S = 0.4
 # observation_config.yaml's encoder mode names.
 ENCODER_MODES = {"robot_joints": "g1", "vr_three_point": "teleop", "smpl": "smpl"}
+# The latent space each variant's decoder takes tokens of in place of its encoder's
+# (controls ethrc_control_contract.latent_spaces, which defines their width and bound).
+# Every checkpoint is its own space: a token means another motion to another decoder.
+LATENT_SPACES = {
+    "sonic_v1_1": "com.nvidia.sonic/v1.1",
+    "low_latency": "com.nvidia.sonic.low_latency/v1",
+}
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
         ast.Div: operator.truediv, ast.Pow: operator.pow}
@@ -174,7 +185,7 @@ def release_digests() -> dict[str, str]:
     return digests
 
 
-def manifest(variant: str, urdf_sha256: str, digests: dict[str, str]) -> dict:
+def manifest(variant: str, digests: dict[str, str]) -> dict:
     import torch
 
     encoder, decoder, observation = files(variant)
@@ -184,7 +195,7 @@ def manifest(variant: str, urdf_sha256: str, digests: dict[str, str]) -> dict:
         raise ValueError("the training FK rest pelvis must contain three finite metres")
     return {
         "schema": "sonic/v1",
-        "robot_identity": {"urdf_sha256": urdf_sha256},
+        "robot_identity": {"embodiments": list(EMBODIMENTS)},
         "source": {"repository": f"hf:{HF_REPOSITORY}", "revision": HF_REVISION},
         "command_frame_id": "pelvis",
         "control_period_s": CONTROL_PERIOD_S,
@@ -202,6 +213,7 @@ def manifest(variant: str, urdf_sha256: str, digests: dict[str, str]) -> dict:
                 "default_root_height_m": DEFAULT_ROOT_HEIGHT_M,
                 "joint_order": planner_order,
                 "modes": PLANNER_MODES,
+                "max_lateral_speed_m_s": MAX_LATERAL_SPEED_M_S,
             },
         },
         "observation": {"file": observation, "sha256": digests[observation]},
@@ -209,6 +221,7 @@ def manifest(variant: str, urdf_sha256: str, digests: dict[str, str]) -> dict:
         "joint_subsets": subsets,
         # The PICO teleop server streams planner commands and SMPL poses.
         "teleop": True,
+        "latent_reference": LATENT_SPACES[variant],
     }
 
 
@@ -222,18 +235,14 @@ def render(document: dict) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--urdf-sha256", required=True,
-                        help="the controls repo's model identity for its G1 description")
     parser.add_argument("--check", action="store_true",
                         help="fail if a committed manifest differs from a fresh one")
     args = parser.parse_args(argv)
-    if not re.fullmatch(r"[0-9a-f]{64}", args.urdf_sha256):
-        parser.error("--urdf-sha256 must be 64 lowercase hex digits")
     digests = release_digests()
     stale = 0
     for variant in VARIANTS:
         output = OUTPUT_DIR / variant / "sonic.yaml"
-        text = render(manifest(variant, args.urdf_sha256, digests))
+        text = render(manifest(variant, digests))
         if args.check:
             if not output.is_file() or output.read_text() != text:
                 print(f"{output.relative_to(ROOT)} is stale; regenerate it", file=sys.stderr)

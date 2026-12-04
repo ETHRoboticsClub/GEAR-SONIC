@@ -2,7 +2,8 @@
 # SMPL origin: gear_sonic/data/human/human_joints_info.pkl; sha256 4de0bae69caf31e8829a2d3e8adecd887f29115af60a0b8d59237dfbfea1c975
 schema: sonic/v1
 robot_identity:
-  urdf_sha256: 715a803c14d04cbfb52a68c894fd7c2f02170d7e466bb1217e4b02b77ae9ce27
+  embodiments:
+  - cn.unitree.g1
 source:
   repository: hf:nvidia/GEAR-SONIC
   revision: 6733128a3d8a523b1418b06bca3cdf61c8b0987f
@@ -215,17 +216,12 @@ networks:
         speed_m_s:
         - 0.8
         - 1.5
-      run:
-        code: 3
-        speed_m_s:
-        - 1.5
-        - 3.0
-        replan_period_s: 0.1
       squat:
         code: 4
         height_m:
         - 0.2
         - 0.8
+    max_lateral_speed_m_s: 0.4
 observation:
   file: low_latency/observation_config.yaml
   sha256: 582b9a273a3d69fbf49ae59b39295a3be2b4a295e195ef4cf674b5e2571c90ab
@@ -255,3 +251,4 @@ joint_subsets:
   - left_wrist_yaw_joint
   - right_wrist_yaw_joint
 teleop: true
+latent_reference: com.nvidia.sonic.low_latency/v1
