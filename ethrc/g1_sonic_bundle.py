@@ -55,12 +55,13 @@ DEFAULT_ROOT_HEIGHT_M = 0.78874
 # the gamepad input clamps them to (input_interface/gamepad.hpp:354-363; slow walk
 # and run match keyboard_handler.hpp:271-276). The planner's nominal walk band is
 # 0.8-2.5 m/s (localmotion_kplanner.hpp:81); the operator bound stops at 1.5. The G1
-# is not offered run (code 3); the other modes keep their codes.
+# is not offered run (code 3); the other modes keep their codes. Each mode names the
+# one gait, posture or skill term (controls' vocabulary) it provides.
 PLANNER_MODES = {
-    "idle": {"code": 0},
-    "slow_walk": {"code": 1, "speed_m_s": [0.2, 0.8]},
-    "walk": {"code": 2, "speed_m_s": [0.8, 1.5]},
-    "squat": {"code": 4, "height_m": [0.2, 0.8]},
+    "idle": {"code": 0, "posture": "stand"},
+    "slow_walk": {"code": 1, "gait": "slow_walk", "speed_m_s": [0.2, 0.8]},
+    "walk": {"code": 2, "gait": "walk", "speed_m_s": [0.8, 1.5]},
+    "squat": {"code": 4, "posture": "squat", "height_m": [0.2, 0.8]},
 }
 # docs/source/tutorials/gamepad.md and keyboard.md: keep side-stepping at about 0.4 m/s;
 # faster strafing can make the feet collide in the cross-legged lateral step.
@@ -212,8 +213,6 @@ def manifest(variant: str, digests: dict[str, str]) -> dict:
         "observation": {"file": observation, "sha256": digests[observation]},
         "encoder_modes": ENCODER_MODES,
         "joint_subsets": subsets,
-        # The PICO teleop server streams planner commands and SMPL poses.
-        "teleop": True,
         "latent_reference": LATENT_SPACES[variant],
     }
 
