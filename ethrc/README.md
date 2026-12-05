@@ -32,3 +32,9 @@ tokens into it. Every checkpoint is its own space: `sonic_v1_1` is
 `com.nvidia.sonic/v1.1`, `low_latency` is `com.nvidia.sonic.low_latency/v1`. The
 controls stack defines each space's token width and bound
 (`ethrc_control_contract.latent_spaces`) and refuses a name it does not know.
+
+Each planner mode names the one gait, posture or skill term it provides, from the
+controls stack's vocabulary: `idle` is `posture: stand`, `slow_walk` and `walk` are
+the gaits of the same name, `squat` is `posture: squat`. The G1 is not offered `run`.
+Whether a SONIC teleop source can drive a bundle follows from its contract (planner
+commands and SMPL poses), so the manifest carries no `teleop:` flag.
