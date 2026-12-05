@@ -1,4 +1,4 @@
-"""Write ethrc/g1/<variant>/sonic.yaml: the sonic/v1 manifests that run NVIDIA's
+"""Write ethrc/g1/<variant>/policy.yaml: the SonicPolicy manifests that run NVIDIA's
 released G1 networks, unchanged, on the ETHRC controls stack.
 
 The release on Hugging Face carries the networks and the observation config but not
@@ -45,10 +45,13 @@ VARIANTS = ("sonic_v1_1", "low_latency")
 PLANNER = "planner_sonic.onnx"
 PLANNER_VERSION = 2
 
+API_VERSION = "policy.ethrobotics.ch/v1"
+# metadata.name of each variant's manifest: a name only, never identity.
+NAMES = {"sonic_v1_1": "gear-sonic-v1.1", "low_latency": "gear-sonic-lowlatency"}
 # g1_deploy_onnx_ref.cpp: policy 50 Hz, planner_dt_ 0.1 s, replan_interval_ 1.0 s.
-CONTROL_PERIOD_S = 0.02
-PLANNER_PERIOD_S = 0.1
-REPLAN_PERIOD_S = 1.0
+CONTROL_FREQUENCY_HZ = 50.0
+PLANNER_FREQUENCY_HZ = 10.0
+REPLAN_FREQUENCY_HZ = 1.0
 # localmotion_kplanner.hpp, PlannerConfig::default_height.
 DEFAULT_ROOT_HEIGHT_M = 0.78874
 # LocomotionMode codes (localmotion_kplanner.hpp) with the operator speed bounds
@@ -57,23 +60,27 @@ DEFAULT_ROOT_HEIGHT_M = 0.78874
 # 0.8-2.5 m/s (localmotion_kplanner.hpp:81); the operator bound stops at 1.5. The G1
 # is not offered run (code 3); the other modes keep their codes. Each mode names the
 # one gait, posture or skill term (controls' vocabulary) it provides.
-PLANNER_MODES = {
-    "idle": {"code": 0, "posture": "stand"},
-    "slow_walk": {"code": 1, "gait": "slow_walk", "speed_m_s": [0.2, 0.8]},
-    "walk": {"code": 2, "gait": "walk", "speed_m_s": [0.8, 1.5]},
-    "squat": {"code": 4, "posture": "squat", "height_m": [0.2, 0.8]},
-}
+PLANNER_MODES = [
+    {"name": "idle", "code": 0, "posture": "stand"},
+    {"name": "slow_walk", "code": 1, "gait": "slow_walk",
+     "minSpeedMetersPerSecond": 0.2, "maxSpeedMetersPerSecond": 0.8},
+    {"name": "walk", "code": 2, "gait": "walk",
+     "minSpeedMetersPerSecond": 0.8, "maxSpeedMetersPerSecond": 1.5},
+    {"name": "squat", "code": 4, "posture": "squat",
+     "minHeightMeters": 0.2, "maxHeightMeters": 0.8},
+]
 # docs/source/tutorials/gamepad.md and keyboard.md: keep side-stepping at about 0.4 m/s;
 # faster strafing can make the feet collide in the cross-legged lateral step.
 MAX_LATERAL_SPEED_M_S = 0.4
-# observation_config.yaml's encoder mode names.
-ENCODER_MODES = {"robot_joints": "g1", "vr_three_point": "teleop", "smpl": "smpl"}
+# The reference ports the encoder serves, each with its observation_config.yaml
+# encoder mode name.
+ENCODER_MODES = {"joints": "g1", "threePoint": "teleop", "smpl": "smpl"}
 # The latent space each variant's decoder takes tokens of in place of its encoder's
 # (controls ethrc_control_contract.latent_spaces, which defines their width and bound).
 # Every checkpoint is its own space: a token means another motion to another decoder.
 LATENT_SPACES = {
-    "sonic_v1_1": "com.nvidia.sonic/v1.1",
-    "low_latency": "com.nvidia.sonic.low_latency/v1",
+    "sonic_v1_1": "sonic.nvidia.com/v1.1",
+    "low_latency": "low-latency.sonic.nvidia.com/v1",
 }
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -144,10 +151,10 @@ def joints(header: dict) -> tuple[list[dict], list[str], dict[str, list[str]]]:
     for m in policy_of:
         entries.append({
             "name": mujoco_names[m],
-            "default_position_rad": arrays["default_angles"][m][0],
-            "action_scale_rad": arrays["g1_action_scale"][m][0],
-            "stiffness_nm_per_rad": arrays["kps"][m][0],
-            "damping_nm_s_per_rad": arrays["kds"][m][0],
+            "defaultPositionRadians": arrays["default_angles"][m][0],
+            "actionScaleRadians": arrays["g1_action_scale"][m][0],
+            "stiffnessNewtonMetersPerRadian": arrays["kps"][m][0],
+            "dampingNewtonMeterSecondsPerRadian": arrays["kds"][m][0],
         })
     policy_names = [e["name"] for e in entries]
     subsets = {
@@ -188,32 +195,37 @@ def release_digests() -> dict[str, str]:
 def manifest(variant: str, digests: dict[str, str]) -> dict:
     encoder, decoder, observation = files(variant)
     entries, planner_order, subsets = joints(parse_header(HEADER.read_text()))
+    references = {port: {"encoderMode": mode} for port, mode in ENCODER_MODES.items()}
+    references["latent"] = {"spaceId": LATENT_SPACES[variant]}
     return {
-        "schema": "sonic/v1",
-        "robot_identity": {"embodiments": list(EMBODIMENTS)},
-        "source": {"repository": f"hf:{HF_REPOSITORY}", "revision": HF_REVISION},
-        "command_frame_id": "pelvis",
-        "control_period_s": CONTROL_PERIOD_S,
-        "joints": entries,
-        "networks": {
-            "encoder": {"file": encoder, "sha256": digests[encoder]},
-            "decoder": {"file": decoder, "sha256": digests[decoder]},
-            "planner": {
-                "file": PLANNER,
-                "sha256": digests[PLANNER],
-                "version": PLANNER_VERSION,
-                "period_s": PLANNER_PERIOD_S,
-                "replan_period_s": REPLAN_PERIOD_S,
-                "default_root_height_m": DEFAULT_ROOT_HEIGHT_M,
-                "joint_order": planner_order,
-                "modes": PLANNER_MODES,
-                "max_lateral_speed_m_s": MAX_LATERAL_SPEED_M_S,
+        "apiVersion": API_VERSION,
+        "kind": "SonicPolicy",
+        "metadata": {"name": NAMES[variant]},
+        "spec": {
+            "embodiments": list(EMBODIMENTS),
+            "source": {"repository": f"hf:{HF_REPOSITORY}", "revision": HF_REVISION},
+            "commandFrameId": "pelvis",
+            "controlFrequencyHertz": CONTROL_FREQUENCY_HZ,
+            "joints": entries,
+            "networks": {
+                "encoder": {"file": encoder, "sha256": digests[encoder]},
+                "decoder": {"file": decoder, "sha256": digests[decoder]},
+                "planner": {
+                    "file": PLANNER,
+                    "sha256": digests[PLANNER],
+                    "version": PLANNER_VERSION,
+                    "plannerFrequencyHertz": PLANNER_FREQUENCY_HZ,
+                    "replanFrequencyHertz": REPLAN_FREQUENCY_HZ,
+                    "defaultRootHeightMeters": DEFAULT_ROOT_HEIGHT_M,
+                    "maxLateralSpeedMetersPerSecond": MAX_LATERAL_SPEED_M_S,
+                    "jointOrder": planner_order,
+                    "modes": PLANNER_MODES,
+                },
             },
+            "observation": {"file": observation, "sha256": digests[observation]},
+            "references": references,
+            "jointSubsets": subsets,
         },
-        "observation": {"file": observation, "sha256": digests[observation]},
-        "encoder_modes": ENCODER_MODES,
-        "joint_subsets": subsets,
-        "latent_reference": LATENT_SPACES[variant],
     }
 
 
@@ -231,7 +243,7 @@ def main(argv=None) -> int:
     digests = release_digests()
     stale = 0
     for variant in VARIANTS:
-        output = OUTPUT_DIR / variant / "sonic.yaml"
+        output = OUTPUT_DIR / variant / "policy.yaml"
         text = render(manifest(variant, digests))
         if args.check:
             if not output.is_file() or output.read_text() != text:
